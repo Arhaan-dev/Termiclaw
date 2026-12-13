@@ -1,0 +1,42 @@
+{
+  "name": "termiclaw",
+  "version": "0.1.0",
+  "description": "A terminal AI assistant with your own OpenRouter key and Telegram support.",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "termiclaw": "./index.ts"
+  },
+  "engines": {
+    "bun": ">=1.4.0"
+  },
+  "scripts": {
+    "start": "bun run index.ts",
+    "wakeup": "bun run index.ts wakeup",
+    "setup": "bun run index.ts setup",
+    "telegram": "bun run index.ts telegram",
+    "typecheck": "bun check",
+    "check": "bun check",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.9.0",
+    "@mendable/firecrawl-js": "^4.59.0",
+    "@openrouter/ai-sdk-provider": "^3.1.0",
+    "ai": "^7.1.1",
+    "chalk": "^6.0.1",
+    "commander": "^15.1.0",
+    "diff": "^9.0.0",
+    "figlet": "^1.13.0",
+    "marked": "^18.4.1",
+    "marked-terminal": "^8.0.1",
+    "telegraf": "^4.16.3",
+    "zod": "^4.6.7"
+  }
+}
