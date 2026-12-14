@@ -20,7 +20,7 @@ TermiClaw can answer questions about a project, let an agent make code changes, 
 **Requirements:** [Bun](https://bun.com) 1.4+ and an [OpenRouter](https://openrouter.ai) API key.
 
 ```bash
-git clone <your-repo-url> termiclaw
+git clone https://github.com/Arhaan-dev/Termiclaw.git termiclaw
 cd termiclaw
 bun install
 bun run setup
