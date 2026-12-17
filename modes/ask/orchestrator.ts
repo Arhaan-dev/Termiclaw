@@ -9,6 +9,8 @@ import { defaultAgentConfig } from "../agent/types"
 import { renderTerminalMarkdown } from "../../tui/terminal-md"
 import { runApprovalFlow } from "../agent/approval"
 import { createWebTools } from "../plan/web-tools"
+import { multilineText } from "../../tui/multiline-input"
+import { startSpinner } from "../../tui/spinner"
 
 export function createAskTools(executor: ToolExecutor) {
     return {
@@ -75,8 +77,11 @@ function asMd(question: string, answer: string): string {
 export async function runAskMode() {
     console.log(chalk.bold("\n ❓ Ask Mode \n"));
 
-    const question = await text({ message: "What do you want to ask?" })
-    if (isCancel(question) || !question.trim()) return;
+    const question = await multilineText({
+        message: "What do you want to ask?",
+        placeholder: "Press Ctrl+Enter (or Alt+Enter) to submit, Enter for new line",
+    })
+    if (question === null || !question.trim()) return;
 
     const config = defaultAgentConfig()
     config.tools.allowFileCreation = true;
@@ -103,7 +108,8 @@ export async function runAskMode() {
         tools
     })
 
-    const result = await agents.generate({ prompt: question.trim() });
+    const spinner = startSpinner();
+    const result = await agents.generate({ prompt: question.trim() }).finally(() => spinner.stop());
     const answer = result.text?.trim() || "(no answer)";
     console.log("\n" + renderTerminalMarkdown(answer) + "\n");
 

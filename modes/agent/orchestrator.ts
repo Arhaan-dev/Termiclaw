@@ -1,4 +1,4 @@
-import { isCancel, text } from "@clack/prompts"
+import { isCancel } from "@clack/prompts"
 import chalk from "chalk"
 import { defaultAgentConfig } from "./types";
 import { ActionTracker } from "./action-tracker";
@@ -8,16 +8,18 @@ import { ToolLoopAgent, stepCountIs } from "ai";
 import { getAgentModel } from "../../ai"
 import { renderTerminalMarkdown } from "../../tui/terminal-md";
 import { runApprovalFlow } from "./approval";
+import { multilineText } from "../../tui/multiline-input";
+import { startSpinner } from "../../tui/spinner";
 
 export async function runAgentMode() {
     console.log(chalk.bold("\n🤖 Agent mode \n"))
 
-    const goal = await text({
+    const goal = await multilineText({
         message: "What do you want the agent to do?",
-        placeholder: "Concrete task for this codebase..."
+        placeholder: "Concrete task for this codebase... (Ctrl+Enter or Alt+Enter to submit)",
     })
 
-    if (isCancel(goal) || !goal.trim()) return;
+    if (goal === null || !goal.trim()) return;
 
     const config = defaultAgentConfig()
     const tracker = new ActionTracker()
@@ -34,9 +36,11 @@ export async function runAgentMode() {
         tools,
     })
 
+    const spinner = startSpinner();
     const result = await agent.generate({
         prompt: goal.trim(),
         onStepFinish: ({ toolCalls }) => {
+            if (toolCalls.length > 0) spinner.clear();
             for (const tc of toolCalls) {
                 const preview = JSON.stringify(tc.input).slice(0, 160);
                 console.log(
@@ -46,7 +50,7 @@ export async function runAgentMode() {
                 )
             }
         }
-    })
+    }).finally(() => spinner.stop())
 
     if (result.text?.trim())
         console.log(renderTerminalMarkdown(result.text))

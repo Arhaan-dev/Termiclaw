@@ -2,14 +2,25 @@ import { select, isCancel } from "@clack/prompts"
 import chalk from "chalk";
 import type { ActionTracker } from "./action-tracker";
 import type { ActionLog } from "./types";
-import { composeBeforeAfter, formatPatch } from "./diff-view";
-import { renderTerminalMarkdown } from "../../tui/terminal-md";
+import {
+    composeBeforeAfter,
+    formatPatch,
+    getPatchStats,
+    renderChangeSummary,
+    renderDiffPatch,
+    renderFileHeader,
+    type ChangeOperation,
+    type ChangeSummaryItem,
+    type DiffStats,
+} from "./diff-view";
 
 interface ReviewGroup {
     label: string;
     actionIds: string[];
     path?: string[];
     patch: string | null;
+    operation: ChangeOperation;
+    stats?: DiffStats;
 }
 
 function groupPending(pending: ActionLog[]): ReviewGroup[] {
@@ -42,6 +53,7 @@ function groupPending(pending: ActionLog[]): ReviewGroup[] {
                 label: `Create folder: ${p}`,
                 actionIds: ids,
                 patch: null,
+                operation: "folder",
             });
             continue;
         }
@@ -49,7 +61,19 @@ function groupPending(pending: ActionLog[]): ReviewGroup[] {
         const { before, after } = composeBeforeAfter(sorted);
         const patch = formatPatch(p, before, after);
         const kinds = [...new Set(sorted.map((x) => x.type))].join(", ");
-        groups.push({ label: `${p} (${kinds})`, actionIds: ids, path: [p], patch });
+        const operation: ChangeOperation = sorted.some((x) => x.type === "file_delete")
+            ? "deleted"
+            : sorted[0]?.type === "file_create"
+                ? "added"
+                : "modified";
+        groups.push({
+            label: `${p} (${kinds})`,
+            actionIds: ids,
+            path: [p],
+            patch,
+            operation,
+            stats: getPatchStats(patch),
+        });
     }
 
     for (const s of shells) {
@@ -57,10 +81,24 @@ function groupPending(pending: ActionLog[]): ReviewGroup[] {
             label: `Shell: ${s.details.command ?? "(no command)"}`,
             actionIds: [s.id],
             patch: null,
+            operation: "shell",
         });
     }
 
     return groups;
+}
+
+function renderReviewSummary(groups: ReviewGroup[]): string {
+    const items: ChangeSummaryItem[] = groups.map((g) => ({
+        label:
+            g.operation === "shell"
+                ? g.label.replace(/^Shell:\s*/, "")
+                : (g.path?.[0] ?? g.label),
+        operation: g.operation,
+        additions: g.stats?.additions ?? 0,
+        deletions: g.stats?.deletions ?? 0,
+    }));
+    return renderChangeSummary(items);
 }
 
 export async function runApprovalFlow(tracker: ActionTracker): Promise<boolean> {
@@ -70,6 +108,9 @@ export async function runApprovalFlow(tracker: ActionTracker): Promise<boolean> 
         console.log(chalk.dim('\n No staged file, folder, or shell changes to review. \n'))
         return false;
     }
+
+    const groups = groupPending(pending);
+    console.log("\n" + renderReviewSummary(groups) + "\n");
 
     const choice = await select({
         message: "Apply changes?",
@@ -90,15 +131,18 @@ export async function runApprovalFlow(tracker: ActionTracker): Promise<boolean> 
         return true;
     }
 
-    for (const g of groupPending(pending)) {
+    for (const g of groups) {
         while (true) {
+            const options = [
+                { value: 'accept', label: "Accept" },
+                { value: 'reject', label: "Reject" },
+                ...(g.patch
+                    ? [{ value: 'diff', label: "Show diff", hint: "View the patch" }]
+                    : []),
+            ];
             const opt = await select({
                 message: chalk.bold(g.label),
-                options: [
-                    { value: 'accept', label: "Accept" },
-                    { value: 'reject', label: "Reject" },
-                    { value: 'diff', label: "Show diff", hint: g.patch ? "View the patch" : "No diff available" }
-                ]
+                options,
             })
             if (isCancel(opt)) {
                 for (const a of pending) tracker.updateStatus(a.id, 'rejected', false);
@@ -107,8 +151,12 @@ export async function runApprovalFlow(tracker: ActionTracker): Promise<boolean> 
             if (opt === "diff") {
                 if (g.patch) {
                     console.log(
-                        '\n' + renderTerminalMarkdown('```diff\n' + g.patch + '\n```\n') + '\n'
-                    )
+                        "\n" +
+                        renderFileHeader(g.path?.[0] ?? g.label, g.operation, g.stats) +
+                        "\n" +
+                        renderDiffPatch(g.patch) +
+                        "\n"
+                    );
                 }
                 continue;
             }

@@ -5,6 +5,7 @@ import { runWakeup } from "./tui/Wakeup";
 import { runSetup } from "./setup";
 import { runTelegramMode } from "./modes/telegram";
 import { redact } from "./config";
+import { assertSafeWorkspaceRoot } from "./modes/agent/types";
 
 const program = new Command();
 
@@ -24,6 +25,7 @@ program
     .command("telegram")
     .description("Start the Telegram bot directly (no menu)")
     .action(async () => {
+        assertSafeWorkspaceRoot();
         await runTelegramMode();
     });
 
@@ -31,11 +33,13 @@ program
     .command("wakeup")
     .description("Show the banner and pick CLI or Telegram")
     .action(async () => {
+        assertSafeWorkspaceRoot();
         await runWakeup();
     });
 
 // Running `termiclaw` with no subcommand starts the normal interactive flow.
 program.action(async () => {
+    assertSafeWorkspaceRoot();
     await runWakeup();
 });
 

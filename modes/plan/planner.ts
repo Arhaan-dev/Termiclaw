@@ -1,6 +1,5 @@
 import { Output, extractJsonMiddleware, generateText, stepCountIs, tool, wrapLanguageModel } from "ai"
 import { z } from "zod"
-import chalk from "chalk"
 import { getAgentModel } from "../../ai"
 import { ActionTracker } from "../agent/action-tracker"
 import { ToolExecutor } from "../agent/tool-executor"
@@ -8,12 +7,14 @@ import { defaultAgentConfig } from "../agent/types"
 import type { Plan, PlanStep } from "./types"
 import { createWebTools, hasFirecrawl } from "./web-tools"
 
-const planSchema = z.object({
-    researchSummary: z.string().optional(),
+export const planSchema = z.object({
+    researchSummary: z
+        .string()
+        .describe("Brief summary of codebase/web research. Use an empty string when none."),
     steps: z.array(z.object({
         title: z.string(),
         description: z.string(),
-        hints: z.array(z.string()).optional(),
+        hints: z.array(z.string()).describe("Optional hints. Use an empty array when none."),
         complexity: z.enum(["low", "medium", "high"]),
     }))
         .min(1)
@@ -87,6 +88,7 @@ const PLAN_INSTRUCTIONS = (codebase: string, hasWeb: boolean) =>
             ? "Web tools are available (web_search/web_crawl/fetch_url). Use only when needed."
             : "Only fetch_url is available. Web search/crawl need an optional FIRECRAWL_API_KEY.",
         "Output must match the provided JSON schema.",
+        "Include every schema field; use an empty string for researchSummary and an empty array for hints when there is nothing to add.",
         "Keep it short: 1–15 steps.",
     ].join("\n");
 
@@ -103,8 +105,6 @@ export async function generatePlan(goal: string) {
 
     const tools = { ...readOnlyTools(executor), ...createWebTools(tracker) }
 
-    console.log(chalk.cyan('\n🔍 Researching & drafting a plan... \n'))
-
     const result = await generateText({
         model,
         tools,
@@ -120,10 +120,12 @@ export async function generatePlan(goal: string) {
         id: `step-${i + 1}`,
         title: s.title,
         description: s.description,
-        hints: s.hints,
+        hints: s.hints.length > 0 ? s.hints : undefined,
         complexity: s.complexity,
     }))
     return {
-        goal, researchSummary: validated.researchSummary, steps
+        goal,
+        researchSummary: validated.researchSummary.trim() ? validated.researchSummary : undefined,
+        steps,
     }
 }

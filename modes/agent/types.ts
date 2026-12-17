@@ -1,3 +1,6 @@
+import fs from "fs";
+import path from "path";
+
 export type ActionType = 'file_create'
     | 'file_modify'
     | 'file_delete'
@@ -36,8 +39,26 @@ export interface AgentConfig {
     };
 }
 
+export function assertSafeWorkspaceRoot(dir: string = process.cwd()): string {
+    const resolved = path.resolve(dir);
+    let realPath = resolved;
+    try {
+        realPath = fs.realpathSync(resolved);
+    } catch {
+        // Fall back to the resolved path if the directory cannot be canonicalized.
+    }
+
+    if (realPath === path.parse(realPath).root) {
+        throw new Error(
+            `Refusing to run from the filesystem root (${realPath}). cd into a project folder first.`,
+        );
+    }
+
+    return resolved;
+}
+
 export const defaultAgentConfig = (): AgentConfig => ({
-    codebasePath: process.cwd(),
+    codebasePath: assertSafeWorkspaceRoot(),
     maxFileSizeToRead: 1024 * 1024,
     excludePatterns: [
         'node_modules',

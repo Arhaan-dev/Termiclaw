@@ -1,5 +1,5 @@
 import chalk from "chalk";
-import { confirm, isCancel, text } from "@clack/prompts"
+import { confirm, isCancel } from "@clack/prompts"
 import { ToolLoopAgent, stepCountIs } from "ai";
 import { getAgentModel } from "../../ai";
 import { ActionTracker } from "../agent/action-tracker";
@@ -12,6 +12,8 @@ import { generatePlan } from "./planner";
 import { printPlan, selectSteps } from "./selection";
 import type { PlanStep } from "./types";
 import { createWebTools } from "./web-tools";
+import { multilineText } from "../../tui/multiline-input";
+import { startSpinner } from "../../tui/spinner";
 
 function stepPrompt(goal: string, step: PlanStep): string {
     return [`Goal: ${goal}\nStep: ${step.title}\nDescription: ${step.description}`].join('\n')
@@ -20,10 +22,14 @@ function stepPrompt(goal: string, step: PlanStep): string {
 export async function runPlanMode(): Promise<void> {
     console.log(chalk.bold('\n🧠 Plan mode\n'))
 
-    const goal = await text({ message: "What is your goal?" })
-    if (isCancel(goal) || !goal.trim()) return
+    const goal = await multilineText({
+        message: "What is your goal?",
+        placeholder: "Press Ctrl+Enter (or Alt+Enter) to submit, Enter for new line",
+    })
+    if (goal === null || !goal.trim()) return
 
-    const plan = await generatePlan(goal);
+    const planSpinner = startSpinner();
+    const plan = await generatePlan(goal).finally(() => planSpinner.stop());
 
     printPlan(plan)
 
@@ -54,7 +60,9 @@ export async function runPlanMode(): Promise<void> {
             tools
         });
 
+        const stepSpinner = startSpinner();
         const result = await agent.generate({ prompt: stepPrompt(plan.goal, step) })
+            .finally(() => stepSpinner.stop())
         if (result.text?.trim()) console.log(renderTerminalMarkdown(result.text))
     }
 
